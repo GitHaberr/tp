@@ -2,21 +2,21 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from main import app
 from database import Base, get_db
-from models import User
+from models import User, Task, TaskHistory, Notification
 from security import hash_password
 
-from sqlalchemy.pool import StaticPool
-
 engine = create_engine(
-    "sqlite:///:memory:", 
+    "sqlite:///:memory:",
     connect_args={"check_same_thread": False},
     poolclass=StaticPool
 )
 
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False)
+
 
 def override_get_db():
     db = TestingSessionLocal()
@@ -25,13 +25,13 @@ def override_get_db():
     finally:
         db.close()
 
+
 app.dependency_overrides[get_db] = override_get_db
+
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_db():
-
     Base.metadata.create_all(bind=engine)
-    
 
     db = TestingSessionLocal()
     boss = User(full_name="Иванов Иван", email="boss@firma.ru",
@@ -51,20 +51,34 @@ def setup_db():
     yield
     Base.metadata.drop_all(bind=engine)
 
+
+@pytest.fixture(autouse=True)
+def clean_db():
+    db = TestingSessionLocal()
+    db.query(Notification).delete()
+    db.query(TaskHistory).delete()
+    db.query(Task).delete()
+    db.commit()
+    db.close()
+
+
 @pytest.fixture(scope="session")
 def client():
     with TestClient(app) as c:
         yield c
+
 
 @pytest.fixture
 def boss_token(client):
     r = client.post("/auth/login", json={"email": "boss@firma.ru", "password": "1234"})
     return r.json()["access_token"]
 
+
 @pytest.fixture
 def petrov_token(client):
     r = client.post("/auth/login", json={"email": "petrov@firma.ru", "password": "1234"})
     return r.json()["access_token"]
+
 
 @pytest.fixture
 def sidorova_token(client):
