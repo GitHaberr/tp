@@ -98,13 +98,16 @@ def list_tasks(
 
     if scope == "mine":
         query = query.filter(Task.assignee_id == user.id)
+    elif scope == "review":
+        if user.role == "boss":
+            query = query.filter(Task.author_id == user.id, Task.status == REVIEW)
+        else:
+            return []
     else:
         if user.role == "boss":
             query = query.filter(Task.author_id == user.id)
         else:
             query = query.filter(Task.assignee_id == user.id)
-        if scope == "review":
-            query = query.filter(Task.status == REVIEW)
 
     if status is not None:
         query = query.filter(Task.status == status)
